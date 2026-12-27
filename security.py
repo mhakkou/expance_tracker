@@ -26,14 +26,13 @@ def generate_jwt(user: UUID) -> str:
 
     return jwt.encode(payload, os.getenv("APP_SECRET_KEY"), algorithm="HS256")
 
-def decode_token(token: str):
+def decode_token(token: str) -> dict | None:
     try:
         return jwt.decode(
             token,
             os.getenv("APP_SECRET_KEY"),
             algorithms=["HS256"]
         )
-    except jwt.ExpiredSignatureError:
-        return {"error": "Token expired"}
-    except jwt.InvalidTokenError as e:
-        return {"error": str(e)}
+    except jwt.InvalidTokenError:
+        # Also covers expired tokens (ExpiredSignatureError is a subclass)
+        return None

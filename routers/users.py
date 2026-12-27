@@ -1,23 +1,44 @@
-from fastapi import APIRouter, HTTPException, Response, status
-from fastapi import Depends
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 from security import hash_password
 from storage import load_db, save_db
-from uuid import UUID, uuid4
-from datetime import datetime
-from models.user import User, UserUpdate, UserResponse, UserPatch
+from uuid import UUID
+from datetime import datetime, timezone
+from models.user import User, UserCreate, UserPatch, UserResponse, UserUpdate
 from fastapi.encoders import jsonable_encoder
 from dependencies import get_current_user
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 
 
+def check_own_account(user_id: UUID, current_user: dict) -> None:
+    """Raise a 403 if the logged-in user is not the owner of this account."""
+    if current_user["id"] != str(user_id):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="You can only modify your own account"
+        )
+
+
+def check_email_available(db: dict, email: str, user_id: UUID) -> None:
+    """Raise a 409 if another active user already has this email."""
+    for u in db["users"]:
+        if (
+            u["id"] != str(user_id)
+            and u["email"] == email
+            and u["deleted_at"] is None
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="An account with this email already exists"
+            )
+
+
 @router.get("/me", response_model=UserResponse)
-def get_me(current_user = Depends(get_current_user)):
+def get_me(current_user=Depends(get_current_user)):
     return current_user
 
 
-
-@router.get("/", response_model=list[UserResponse])
+@router.get("/", response_model=list[UserResponse], dependencies=[Depends(get_current_user)])
 def get_users(
     role: str | None = None,
     account_status: bool | None = None,
@@ -44,83 +65,86 @@ def get_users(
     return users
 
 
-@router.get('/{user_id}', response_model=UserResponse)
+@router.get("/{user_id}", response_model=UserResponse, dependencies=[Depends(get_current_user)])
 def get_user(user_id: UUID):
     db = load_db()
-    for u in db["users"] :
+    for u in db["users"]:
         if u["id"] == str(user_id) and u["deleted_at"] is None:
             return u
 
     raise HTTPException(status_code=404, detail="User not found !")
 
+
 @router.post("/create")
-def register(user: User):
+def register(user: UserCreate):
     db = load_db()
     for u in db["users"]:
         if user.email == u["email"]:
             raise HTTPException(status_code=409, detail="An account with this email already exists")
 
-    user.id = uuid4()
-    user.roles = ["user"]
-    user.created_at = datetime.now()
-    user.updated_at = None
-    user.deleted_at = None
-    user.account_status = True
-    user_data = jsonable_encoder(user)
-    user_data["password"] = hash_password(user.password)
-    db["users"].append(user_data)
+    new_user = User(**user.model_dump())
+    new_user.password = hash_password(user.password)
+
+    db["users"].append(jsonable_encoder(new_user))
     save_db(db)
 
     return {"message": "User account created successfully !"}
 
+
 @router.put("/{user_id}")
-def update_user(user_id: UUID, user: UserUpdate):
+def update_user(user_id: UUID, user: UserUpdate, current_user=Depends(get_current_user)):
+    check_own_account(user_id, current_user)
+
     db = load_db()
     for u in db["users"]:
         if u["id"] == str(user_id) and u["deleted_at"] is None:
-            for other_user in db["users"]:
-                if (
-                        other_user["id"] != str(user_id)
-                        and other_user["email"] == user.email
-                        and other_user["deleted_at"] is None
-                ):
-                    raise HTTPException(
-                        status_code=409,
-                        detail="An account with this email already exists"
-                    )
-            u.update(jsonable_encoder(user))
-            u["updated_at"] = datetime.now().isoformat()
+            check_email_available(db, user.email, user_id)
+
+            update_data = user.model_dump()
+            update_data["password"] = hash_password(user.password)
+
+            u.update(update_data)
+            u["updated_at"] = datetime.now(timezone.utc).isoformat()
             save_db(db)
-            return { "message": "Profile updated successfuy !"}
+            return {"message": "Profile updated successfully !"}
 
     raise HTTPException(status_code=404, detail="User not found !")
+
 
 @router.patch("/{user_id}")
-def patch_user(user_id: UUID, user: UserPatch):
+def patch_user(user_id: UUID, user: UserPatch, current_user=Depends(get_current_user)):
+    check_own_account(user_id, current_user)
+
     db = load_db()
     for u in db["users"]:
         if u["id"] == str(user_id) and u["deleted_at"] is None:
+            # Only keep the fields the client actually sent
             update_data = user.model_dump(exclude_unset=True)
-            u.update(jsonable_encoder(update_data))
-            u["updated_at"] = datetime.now().isoformat()
+
+            if "email" in update_data:
+                check_email_available(db, update_data["email"], user_id)
+
+            if "password" in update_data:
+                update_data["password"] = hash_password(update_data["password"])
+
+            u.update(update_data)
+            u["updated_at"] = datetime.now(timezone.utc).isoformat()
             save_db(db)
-            return {"message":"User updated successfully !"}
+            return {"message": "User updated successfully !"}
 
     raise HTTPException(status_code=404, detail="User not found !")
 
+
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_user(user_id: UUID):
+def delete_user(user_id: UUID, current_user=Depends(get_current_user)):
+    check_own_account(user_id, current_user)
+
     db = load_db()
     for u in db["users"]:
         if u["id"] == str(user_id) and u["deleted_at"] is None:
-            u["deleted_at"] = datetime.now().isoformat()
+            u["deleted_at"] = datetime.now(timezone.utc).isoformat()
             u["account_status"] = False
             save_db(db)
             return Response(status_code=status.HTTP_204_NO_CONTENT)
-    raise HTTPException(status_code=404, detail="User not found")
 
-
-
-
-
-
+    raise HTTPException(status_code=404, detail="User not found !")

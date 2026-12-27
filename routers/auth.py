@@ -1,8 +1,7 @@
-from security import verify_password
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, status
 from models.user import UserLogin
+from security import generate_jwt, verify_password
 from storage import load_db
-from security import generate_jwt
 
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
@@ -12,10 +11,11 @@ def login_check(user: UserLogin):
     db = load_db()
     for u in db["users"]:
         if user.email == u["email"] and u["deleted_at"] is None:
-            is_valid_password = verify_password(user.password, u["password"])
-            if is_valid_password :
-                if u["account_status"]:
-                    return {"token":generate_jwt(u["id"])}
-            return {"message": "Incorrect email or password"}
+            if verify_password(user.password, u["password"]) and u["account_status"]:
+                return {"token": generate_jwt(u["id"])}
+            break
 
-    return HTTPException(status_code=401, detail="Incorrect email or password !")
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Incorrect email or password"
+    )

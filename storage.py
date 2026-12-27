@@ -16,5 +16,8 @@ def load_db() -> dict:
         return json.load(db)
 
 def save_db(data: dict) -> None:
+    # Serialize before opening the file: if this fails, db.json is left untouched
+    content = json.dumps(data, indent=4)
+
     with open(db_file, "w") as db:
-        json.dump(data, db, indent=4)
+        db.write(content)
