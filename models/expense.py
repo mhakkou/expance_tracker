@@ -1,11 +1,50 @@
-from pydantic import BaseModel
-from datetime import datetime
-from uuid import UUID
+from datetime import datetime, timezone
+from decimal import Decimal
+from pydantic import BaseModel, field_validator, Field
+from uuid import UUID, uuid4
 
-class Expanse(BaseModel):
-    id: UUID
+class Expense(BaseModel):
+    id: UUID = Field(default_factory=uuid4)
     title: str
-    amount: float | int
-    created_at: datetime
-    updated_at: datetime
+    amount: Decimal
+    description: str | None = None
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    updated_at: datetime  | None = None
     created_by: UUID
+    category: UUID
+
+class ExpenseCreate(BaseModel):
+    title: str
+    amount: Decimal
+    description: str | None = None
+    category: UUID
+
+class ExpenseUpdate(BaseModel):
+    title: str | None = None
+    amount: Decimal | None = None
+    description: str | None = None
+    category: UUID | None = None
+
+    @field_validator("title")
+    @classmethod
+    def title_not_null(cls, val: str | None) -> str:
+        if val is None:
+            raise ValueError("Title can not be null !")
+        return val
+
+    @field_validator("amount")
+    @classmethod
+    def amount_not_null(cls, val: Decimal | None) -> Decimal:
+        if val is None:
+            raise ValueError("Amount can not be null !")
+        return val
+
+    @field_validator("category")
+    @classmethod
+    def category_not_null(cls, val: UUID | None):
+        if val is None:
+            raise ValueError("Category is required !")
+
+        return val
+
+
