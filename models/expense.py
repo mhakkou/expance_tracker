@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, date
 from decimal import Decimal
 from pydantic import BaseModel, field_validator, Field
 from uuid import UUID, uuid4
@@ -8,6 +8,7 @@ class Expense(BaseModel):
     title: str
     amount: Decimal
     description: str | None = None
+    spent_at: date = Field(default_factory=date.today)
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     updated_at: datetime  | None = None
     created_by: UUID
@@ -17,12 +18,14 @@ class ExpenseCreate(BaseModel):
     title: str
     amount: Decimal = Field(gt=0)
     description: str | None = None
+    spent_at: date = Field(default_factory=date.today)
     category: UUID
 
 class ExpenseUpdate(BaseModel):
     title: str | None = None
     amount: Decimal | None = Field(default=None, gt=0)
     description: str | None = None
+    spent_at: date
     category: UUID | None = None
 
     @field_validator("title")
