@@ -10,10 +10,11 @@ from typing import List
 
 router = APIRouter(prefix="/api/v1/expenses", tags=["expenses"])
 
-def category_exists(db, category_id: UUID) -> bool:
+def category_exists(db, category_id: UUID, user) -> bool:
     return any(
         category["id"] == str(category_id)
         for category in db["categories"]
+        if category["created_by"] == str(user["id"])
     )
 
 @router.get("/", response_model=List[Expense])
@@ -35,7 +36,7 @@ def get_single_expense(expense_id: UUID, user= Depends(get_current_user)) -> Exp
 @router.post("/create", response_model=Expense)
 def add_expense(expense: ExpenseCreate, user= Depends(get_current_user)) -> Expense:
     db = load_db()
-    if not category_exists(db, expense.category):
+    if not category_exists(db, expense.category, user):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Category not found"
@@ -52,7 +53,7 @@ def update_expense( expense_id: UUID, expense: ExpenseUpdate, user=Depends(get_c
         if e["id"] == str(expense_id) and e["created_by"] == str(user["id"]):
             expense_data = expense.model_dump(exclude_unset=True)
             if "category" in expense_data:
-                if not category_exists(db, expense_data["category"]):
+                if not category_exists(db, expense_data["category"], user):
                     raise HTTPException( status_code=status.HTTP_404_NOT_FOUND, detail="Category not found")
             expense_data = jsonable_encoder(expense_data)
             e.update(expense_data)

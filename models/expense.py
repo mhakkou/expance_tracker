@@ -15,13 +15,13 @@ class Expense(BaseModel):
 
 class ExpenseCreate(BaseModel):
     title: str
-    amount: Decimal
+    amount: Decimal = Field(gt=0)
     description: str | None = None
     category: UUID
 
 class ExpenseUpdate(BaseModel):
     title: str | None = None
-    amount: Decimal | None = None
+    amount: Decimal | None = Field(default=None, gt=0)
     description: str | None = None
     category: UUID | None = None
 
