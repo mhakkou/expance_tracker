@@ -125,20 +125,15 @@ def delete_category(
     category_id: UUID,
     user=Depends(get_current_user)
 ):
-
     db = load_db()
-
     for c in db["categories"]:
-        if (
-            c["id"] == str(category_id)
-            and c["created_by"] == user["id"]
-        ):
-
+        if c["id"] == str(category_id) and c["created_by"] == user["id"]:
+            for e in db["expenses"]:
+                if e["category"] == c["id"]:
+                    raise HTTPException(status_code=409, detail="Category cannot be removed, one or more expenses uses it !")
             db["categories"].remove(c)
             save_db(db)
-
             return Response(status_code=status.HTTP_204_NO_CONTENT)
-
     raise HTTPException(
         status_code=status.HTTP_404_NOT_FOUND,
         detail="Category not found"

@@ -24,7 +24,7 @@ def check_email_available(db: dict, email: str, user_id: UUID) -> None:
     for u in db["users"]:
         if (
             u["id"] != str(user_id)
-            and u["email"] == email
+            and u["email"].lower() == email.lower()
             and u["deleted_at"] is None
         ):
             raise HTTPException(
@@ -39,13 +39,10 @@ def get_me(current_user=Depends(get_current_user)):
 
 
 @router.get("/", response_model=list[UserResponse], dependencies=[Depends(get_current_user)])
-def get_users(
-    role: str | None = None,
-    account_status: bool | None = None,
-    search: str | None = None
-):
+def get_users( role: str | None = None, account_status: bool | None = None, search: str | None = None, user = Depends(get_current_user)):
     db = load_db()
-
+    if "admin" not in user["roles"]:
+        raise HTTPException(status_code=403, detail="Unauthorized !")
     users = [u for u in db["users"] if u["deleted_at"] is None]
 
     if role is not None:
@@ -66,8 +63,10 @@ def get_users(
 
 
 @router.get("/{user_id}", response_model=UserResponse, dependencies=[Depends(get_current_user)])
-def get_user(user_id: UUID):
+def get_user(user_id: UUID, user = Depends(get_current_user)):
     db = load_db()
+    if "admin" not in user["roles"] and str(user_id) != user['id']:
+        raise HTTPException(status_code=403, detail="Unauthorized !")
     for u in db["users"]:
         if u["id"] == str(user_id) and u["deleted_at"] is None:
             return u
@@ -79,7 +78,7 @@ def get_user(user_id: UUID):
 def register(user: UserCreate):
     db = load_db()
     for u in db["users"]:
-        if user.email == u["email"]:
+        if user.email.lower() == u["email"].lower():
             raise HTTPException(status_code=409, detail="An account with this email already exists")
 
     new_user = User(**user.model_dump())

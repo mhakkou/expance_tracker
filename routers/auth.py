@@ -10,7 +10,7 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 def login_check(user: UserLogin):
     db = load_db()
     for u in db["users"]:
-        if user.email == u["email"] and u["deleted_at"] is None:
+        if user.email.lower() == u["email"].lower() and u["deleted_at"] is None:
             if verify_password(user.password, u["password"]) and u["account_status"]:
                 return {"token": generate_jwt(u["id"])}
             break
